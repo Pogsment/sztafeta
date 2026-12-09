@@ -16,6 +16,7 @@ jobs:
     timeout-minutes: 30
     env:
       # No external services: the embedded database (PGlite) and polling are used everywhere.
+      # The "postgres" job below covers the production database driver.
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@v4
@@ -53,5 +54,61 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report
+          path: playwright-report/
+          retention-days: 7
+
+  postgres:
+    # Production runs on PostgreSQL (Supabase, transaction pooler), not PGlite. This job runs the
+    # integration and end-to-end suites on a real server with the production driver, behind a
+    # proxy that refuses pipelined queries like the Supabase pooler does (tests/postgres/).
+    name: Tests and e2e on PostgreSQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+      E2E_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Unit and integration tests on PostgreSQL
+        run: npm run test:postgres
+
+      - name: Build
+        run: npm run build
+
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+
+      - name: End-to-end tests on PostgreSQL
+        run: npm run test:e2e:postgres
+        env:
+          E2E_SKIP_BUILD: "1"
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-postgres
           path: playwright-report/
           retention-days: 7

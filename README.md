@@ -33,10 +33,19 @@ Przycisk „Wypróbuj demo” tworzy konto gościa z przykładowym projektem.
 | `npm run typecheck`    | TypeScript (`tsc --noEmit`)                                                |
 | `npm test`             | testy jednostkowe i integracyjne (Vitest, baza w pamięci)                  |
 | `npm run test:e2e`     | testy end-to-end (Playwright): buduje aplikację i uruchamia ją na porcie 3100 z pustą bazą w pamięci; z `E2E_SKIP_BUILD=1` używa istniejącego buildu |
+| `npm run test:postgres` | te same testy co `npm test`, ale na prawdziwym PostgreSQL z `TEST_DATABASE_URL` (każde środowisko testowe zakłada i usuwa własną bazę) |
+| `npm run test:e2e:postgres` | testy end-to-end na PostgreSQL z `E2E_DATABASE_URL` (baza `sztafeta_e2e` jest tworzona od nowa) |
 | `npm run db:generate`  | generuje nową migrację SQL w `drizzle/` po zmianie `src/server/db/schema.ts` |
 | `npm run db:migrate`   | wykonuje migracje na bazie z `MIGRATION_DATABASE_URL` / `DATABASE_URL`     |
 
 Przed pierwszym `npm run test:e2e` trzeba pobrać przeglądarkę: `npx playwright install chromium`.
+
+Produkcja działa na PostgreSQL (Supabase), a nie na PGlite, dlatego CI uruchamia też testy
+integracyjne i end-to-end na serwerze PostgreSQL (`postgres:17`). Wtedy aplikacja łączy się z bazą
+przez serwer pośredniczący z `tests/postgres/support.mjs`, który zachowuje się jak pooler Supabase:
+zapytanie wysłane, zanim poprzednie na tym samym połączeniu dostało odpowiedź (pipelining), jest
+wykrywane, a w testach end-to-end połączenie przestaje odpowiadać. Lokalnie, np.:
+`TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres npm run test:postgres`.
 
 ## Zmienne środowiskowe
 
@@ -60,6 +69,17 @@ Wszystkie są opcjonalne lokalnie; opis i przykłady w [`.env.example`](.env.exa
    `MIGRATION_DATABASE_URL="postgresql://..." npm run db:migrate`.
 3. Wdróż aplikację; `vercel.json` rejestruje codzienne zadanie, które usuwa konta demo starsze
    niż 7 dni i przy okazji wybudza bazę Supabase.
+
+Funkcje Vercela działają w regionie `lhr1` (Londyn, `regions` w `vercel.json`), czyli obok bazy
+Supabase w `eu-west-2`; każde zapytanie to osobna podróż do bazy, więc przy bazie po drugiej
+stronie oceanu strony ładowałyby się sekundami. Przy zmianie regionu bazy trzeba zmienić też ten wpis.
+
+`DATABASE_URL` wskazuje na transaction pooler Supabase (port 6543). Sterownik postgres.js jest
+skonfigurowany pod niego w `src/server/db/client.ts`: bez przygotowanych zapytań i bez
+pipeliningu (`max_pipeline: 1`). Pooler Supabase (Supavisor przed wersją 2.10) nie odpowiada na
+zapytania wysłane potokiem, a strony renderowane na serwerze wysyłają kilka zapytań naraz – bez tego
+ustawienia ładowały się w nieskończoność. `query_timeout` dodatkowo przerywa zapytanie, na które
+baza nie odpowiada, zamiast blokować funkcję do limitu czasu.
 
 Ochrona przed nadużyciami: logowanie, rejestracja i tworzenie kont demo mają limity prób
 (rejestracja i demo: po 10 na godzinę z jednego adresu IP, dla IPv6 z jednej sieci /64, oraz

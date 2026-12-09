@@ -32,12 +32,39 @@ export interface DatabaseHandle {
   close: () => Promise<void>;
 }
 
+/**
+ * postgres.js options for the production driver. Every entry here matters for running behind the
+ * Supabase transaction pooler (Supavisor, port 6543):
+ *
+ *  - `prepare: false`: transaction-mode poolers do not support named prepared statements.
+ *  - `max_pipeline: 1`: postgres.js 4 pipelines queries (sends the next one before the previous
+ *    one has been answered) whenever all `max` connections are busy, which happens on every
+ *    server-rendered page because the layout, `generateMetadata` and the page query concurrently.
+ *    Supavisor before 2.10 never answers pipelined queries in transaction mode (see "Connection
+ *    poolers" in the postgres.js README), so those pages hung forever and the wedged connections
+ *    then hung every later request too. With 1 there is at most one query in flight per
+ *    connection; additional queries wait in the pool's queue instead.
+ *  - `query_timeout`: if the pooler ever stops answering anyway, the query rejects with
+ *    `QUERY_TIMEOUT` (an error page) and the connection is replaced, instead of the function
+ *    hanging until the platform kills it. It is in seconds and stays below the 60 s Vercel limit.
+ *  - `connect_timeout`: fail fast when the pooler cannot be reached (the default is 30 s).
+ *
+ * Exported so that a unit test can pin these values.
+ */
+export const POSTGRES_CLIENT_OPTIONS = {
+  prepare: false,
+  max: 3,
+  max_pipeline: 1,
+  idle_timeout: 20,
+  connect_timeout: 10,
+  query_timeout: 20,
+} as const;
+
 export async function createDatabase(config: DatabaseConfig): Promise<DatabaseHandle> {
   if (config.driver === "postgres") {
     const { default: postgres } = await import("postgres");
     const { drizzle } = await import("drizzle-orm/postgres-js");
-    // Transaction-mode poolers (Supabase Supavisor, PgBouncer) do not support prepared statements.
-    const client = postgres(config.url, { prepare: false, max: 3, idle_timeout: 20 });
+    const client = postgres(config.url, { ...POSTGRES_CLIENT_OPTIONS, onnotice: () => {} });
     return { db: drizzle(client), driver: "postgres", close: () => client.end() };
   }
 

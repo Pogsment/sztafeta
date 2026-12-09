@@ -53,3 +53,12 @@ export function column(page: Page, status: "backlog" | "todo" | "in_progress" | 
 export function card(page: Page, key: string) {
   return page.locator(`[data-testid="task-card"][data-task-key="${key}"]`);
 }
+
+/**
+ * Resolves with the response of the next task move (drag and drop) the page sends. The board
+ * moves the card optimistically, before the server has answered, so a test that reloads to check
+ * persistence must wait for this first; otherwise the reload can cancel the request.
+ */
+export function nextTaskMove(page: Page) {
+  return page.waitForResponse((response) => response.request().method() === "POST" && /\/tasks\/[0-9a-f-]{36}\/move$/.test(new URL(response.url()).pathname));
+}

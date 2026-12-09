@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures";
-import { card, column, registerViaApi } from "./helpers";
+import { card, column, nextTaskMove, registerViaApi } from "./helpers";
 
 test("nowy projekt: zadanie, przeniesienie na tablicy i komentarz", async ({ page }) => {
   await registerViaApi(page.request, "Marek Projektowy");
@@ -42,11 +42,13 @@ test("nowy projekt: zadanie, przeniesienie na tablicy i komentarz", async ({ pag
   await page.waitForTimeout(150);
   await page.keyboard.press("ArrowRight");
   await expect(page.getByText("kolumna Do zrobienia", { exact: false })).toBeAttached();
+  const keyboardMove = nextTaskMove(page);
   await page.keyboard.press("Space");
   await expect(page.getByText("Upuszczono TST-1", { exact: false })).toBeAttached();
   await expect(column(page, "todo").locator(task)).toBeVisible();
 
   // The new position is persisted on the server.
+  expect((await keyboardMove).ok()).toBe(true);
   await page.reload();
   await expect(column(page, "todo").locator(card(page, "TST-1"))).toBeVisible();
 
@@ -56,11 +58,16 @@ test("nowy projekt: zadanie, przeniesienie na tablicy i komentarz", async ({ pag
   await expect(details.getByText("Nikt jeszcze nie skomentował.", { exact: false })).toBeVisible();
   await details.getByLabel("Nowy komentarz").fill("Dodam walidację pól po stronie serwera.");
   await details.getByRole("button", { name: "Dodaj komentarz" }).click();
-  await expect(details.getByText("Dodam walidację pól po stronie serwera.")).toBeVisible();
+  // Look for it in the list of comments: the text box itself also contains the text until the
+  // server has answered and the box is cleared.
+  await expect(details.getByRole("listitem").filter({ hasText: "Dodam walidację pól po stronie serwera." })).toBeVisible();
+  await expect(details.getByLabel("Nowy komentarz")).toHaveValue("");
 
   // The comment is stored: it is still there after reopening the task from a fresh page.
   await page.reload();
-  await expect(page.getByRole("dialog", { name: "Formularz kontaktowy" }).getByText("Dodam walidację pól po stronie serwera.")).toBeVisible();
+  await expect(
+    page.getByRole("dialog", { name: "Formularz kontaktowy" }).getByRole("listitem").filter({ hasText: "Dodam walidację pól po stronie serwera." }),
+  ).toBeVisible();
 });
 
 test("zadanie można przeciągnąć myszą do innej kolumny", async ({ page }) => {
@@ -81,9 +88,11 @@ test("zadanie można przeciągnąć myszą do innej kolumny", async ({ page }) =
   // Several small steps: the sensor starts dragging after 6 px and tracks the pointer.
   await page.mouse.move(from.x + from.width / 2 + 10, from.y + from.height / 2 + 5, { steps: 3 });
   await page.mouse.move(to.x + to.width / 2, to.y + 120, { steps: 12 });
+  const mouseMove = nextTaskMove(page);
   await page.mouse.up();
 
   await expect(column(page, "in_progress").locator(task)).toBeVisible();
+  expect((await mouseMove).ok()).toBe(true);
   await page.reload();
   await expect(column(page, "in_progress").locator(card(page, "MYS-1"))).toBeVisible();
 });
