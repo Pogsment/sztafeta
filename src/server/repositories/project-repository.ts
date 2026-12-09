@@ -25,7 +25,8 @@ export interface MemberRow {
 export class ProjectRepository {
   constructor(private readonly db: Database) {}
 
-  async create(data: { name: string; key: string; description: string; inviteCode: string }): Promise<ProjectRow> {
+  /** `taskCounter` lets a caller that inserts numbered tasks itself (the demo seed) reserve the numbers up front. */
+  async create(data: { name: string; key: string; description: string; inviteCode: string; taskCounter?: number }): Promise<ProjectRow> {
     const [row] = await this.db.insert(projects).values(data).returning();
     return row!;
   }
@@ -121,6 +122,15 @@ export class ProjectRepository {
 
   async addMember(projectId: string, userId: string, role: ProjectRole, joinedAt?: Date): Promise<void> {
     await this.db.insert(projectMembers).values({ projectId, userId, role, joinedAt }).onConflictDoNothing();
+  }
+
+  /** Adds several members in one statement (one round trip). */
+  async addMembers(projectId: string, members: Array<{ userId: string; role: ProjectRole; joinedAt?: Date }>): Promise<void> {
+    if (members.length === 0) return;
+    await this.db
+      .insert(projectMembers)
+      .values(members.map((m) => ({ projectId, ...m })))
+      .onConflictDoNothing();
   }
 
   async removeMember(projectId: string, userId: string): Promise<void> {

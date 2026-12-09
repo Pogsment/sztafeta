@@ -38,6 +38,11 @@ export class TaskRepository {
     return row!;
   }
 
+  /** Inserts several tasks in one statement (one round trip). The caller supplies the numbers. */
+  async createMany(data: NewTask[]): Promise<void> {
+    if (data.length > 0) await this.db.insert(tasks).values(data);
+  }
+
   async findById(projectId: string, taskId: string): Promise<TaskRow | null> {
     const [row] = await this.db
       .select()

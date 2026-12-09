@@ -20,6 +20,12 @@ export class UserRepository {
     return row!;
   }
 
+  /** Inserts several users in one statement (one round trip). */
+  async createMany(data: Array<typeof users.$inferInsert>): Promise<UserRow[]> {
+    if (data.length === 0) return [];
+    return this.db.insert(users).values(data).returning();
+  }
+
   /** Deletes guest (demo) accounts created before `cutoff`; returns how many were removed. */
   async deleteGuestsCreatedBefore(cutoff: Date): Promise<number> {
     const deleted = await this.db

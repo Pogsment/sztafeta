@@ -61,4 +61,9 @@ export class PokerRepository {
       .values({ roundId, userId, value })
       .onConflictDoUpdate({ target: [pokerVotes.roundId, pokerVotes.userId], set: { value, votedAt: new Date() } });
   }
+
+  /** Inserts the first votes of a new round in one statement (one round trip). */
+  async addVotes(roundId: string, votes: Array<{ userId: string; value: string }>): Promise<void> {
+    if (votes.length > 0) await this.db.insert(pokerVotes).values(votes.map((v) => ({ roundId, ...v })));
+  }
 }

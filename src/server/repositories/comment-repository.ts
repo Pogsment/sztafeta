@@ -24,6 +24,11 @@ export class CommentRepository {
     return row!;
   }
 
+  /** Inserts several comments in one statement (one round trip). */
+  async createMany(data: Array<{ taskId: string; authorId: string; body: string; createdAt?: Date }>): Promise<void> {
+    if (data.length > 0) await this.db.insert(comments).values(data);
+  }
+
   async findById(taskId: string, commentId: string): Promise<CommentRow | null> {
     const [row] = await this.db
       .select()

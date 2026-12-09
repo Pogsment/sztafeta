@@ -12,6 +12,11 @@ export class SprintRepository {
     return row!;
   }
 
+  /** Inserts several sprints in one statement (one round trip). */
+  async createMany(data: Array<typeof sprints.$inferInsert>): Promise<void> {
+    if (data.length > 0) await this.db.insert(sprints).values(data);
+  }
+
   async listForProject(projectId: string): Promise<SprintRow[]> {
     return this.db.select().from(sprints).where(eq(sprints.projectId, projectId)).orderBy(asc(sprints.startDate), asc(sprints.createdAt));
   }
