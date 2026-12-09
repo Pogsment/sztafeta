@@ -19,6 +19,10 @@ export type RealtimeListener = (signal: RealtimeSignal) => void;
 
 export interface RealtimeTransport {
   readonly kind: "supabase" | "polling";
-  /** Starts listening to a project's changes; returns a function that stops listening. */
-  subscribe(projectId: string, listener: RealtimeListener): () => void;
+  /**
+   * Starts listening to a project's changes; returns a function that stops listening.
+   * `knownVersion` is the project version the caller's data was loaded at (e.g. server-rendered),
+   * so that a change made between loading and subscribing is not missed.
+   */
+  subscribe(projectId: string, listener: RealtimeListener, knownVersion?: number): () => void;
 }

@@ -25,8 +25,9 @@ export class PollingTransport implements RealtimeTransport {
     private readonly fetchVersion: FetchVersion = fetchVersionFromApi,
   ) {}
 
-  subscribe(projectId: string, listener: RealtimeListener): () => void {
-    let lastVersion: number | null = null;
+  subscribe(projectId: string, listener: RealtimeListener, knownVersion?: number): () => void {
+    // Without a known version the first poll only sets the baseline.
+    let lastVersion: number | null = knownVersion ?? null;
     let stopped = false;
     let inFlight = false;
 

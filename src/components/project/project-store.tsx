@@ -130,14 +130,21 @@ export function ProjectProvider({
     [refresh],
   );
 
-  // Realtime: refresh on every signal and fan the signal out to local subscribers.
+  // Realtime: refresh on every signal and fan the signal out to local subscribers. The version of
+  // the server-rendered data is passed on, so a change made by someone else between rendering and
+  // subscribing (a few hundred milliseconds with a remote database) still triggers a refresh.
+  const renderedVersion = useRef(initial.project.version);
   useEffect(() => {
     const transport = getRealtimeTransport();
     const currentListeners = listeners.current;
-    return transport.subscribe(projectId, (signal) => {
-      void refresh();
-      currentListeners.forEach((listener) => listener(signal));
-    });
+    return transport.subscribe(
+      projectId,
+      (signal) => {
+        void refresh();
+        currentListeners.forEach((listener) => listener(signal));
+      },
+      renderedVersion.current,
+    );
   }, [projectId, refresh]);
 
   // Keep the open task in the URL (?task=14) so it can be shared and the back button works.

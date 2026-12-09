@@ -29,14 +29,14 @@ export class SupabaseRealtimeTransport implements RealtimeTransport {
     return this.clientPromise;
   }
 
-  subscribe(projectId: string, listener: RealtimeListener): () => void {
+  subscribe(projectId: string, listener: RealtimeListener, knownVersion?: number): () => void {
     let stopped = false;
     let stopFallback: (() => void) | null = null;
     let wasSubscribed = false;
     let cleanup: (() => void) | null = null;
 
     const startFallback = () => {
-      if (!stopped && !stopFallback) stopFallback = this.fallback.subscribe(projectId, listener);
+      if (!stopped && !stopFallback) stopFallback = this.fallback.subscribe(projectId, listener, knownVersion);
     };
     const stopFallbackIfRunning = () => {
       stopFallback?.();
